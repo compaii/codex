@@ -389,6 +389,7 @@ mod tests {
             result: Box::new(ClientResponsePayload::Initialize(
                 codex_app_server_protocol::InitializeResponse {
                     bounded_idle_turn: false,
+                    context_only_steer: false,
                     user_agent: "codex-test-agent".to_string(),
                     codex_home,
                     platform_family: "unix".to_string(),

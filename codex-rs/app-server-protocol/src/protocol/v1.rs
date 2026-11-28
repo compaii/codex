@@ -83,6 +83,10 @@ pub struct InitializeResponse {
     /// Older servers omit it; clients must treat omission as unsupported.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bounded_idle_turn: bool,
+    /// Exact-turn steering of attributed context without user input.
+    /// Omission means unsupported on this App Server connection.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub context_only_steer: bool,
     /// Absolute path to the server's $CODEX_HOME directory.
     pub codex_home: AbsolutePathBuf,
     /// Platform family for the running app-server target, for example

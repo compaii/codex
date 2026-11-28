@@ -215,6 +215,7 @@ impl InitializeRequestProcessor {
         let response = InitializeResponse {
             user_agent,
             bounded_idle_turn: true,
+            context_only_steer: true,
             codex_home,
             platform_family: std::env::consts::FAMILY.to_string(),
             platform_os: std::env::consts::OS.to_string(),

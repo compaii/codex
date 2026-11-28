@@ -60,6 +60,7 @@ async fn initialize_uses_client_info_name_as_originator() -> Result<()> {
         platform_family,
         platform_os,
         bounded_idle_turn,
+        context_only_steer,
     } = to_response::<InitializeResponse>(response)?;
 
     assert!(user_agent.starts_with("codex_vscode/"));
@@ -67,6 +68,7 @@ async fn initialize_uses_client_info_name_as_originator() -> Result<()> {
     assert_eq!(platform_family, std::env::consts::FAMILY);
     assert_eq!(platform_os, std::env::consts::OS);
     assert!(bounded_idle_turn);
+    assert!(context_only_steer);
     Ok(())
 }
 
@@ -174,6 +176,7 @@ async fn initialize_respects_originator_override_env_var() -> Result<()> {
         platform_family,
         platform_os,
         bounded_idle_turn,
+        context_only_steer,
     } = to_response::<InitializeResponse>(response)?;
 
     assert!(user_agent.starts_with("codex_originator_via_env_var/"));
@@ -181,6 +184,7 @@ async fn initialize_respects_originator_override_env_var() -> Result<()> {
     assert_eq!(platform_family, std::env::consts::FAMILY);
     assert_eq!(platform_os, std::env::consts::OS);
     assert!(bounded_idle_turn);
+    assert!(context_only_steer);
     Ok(())
 }
 
