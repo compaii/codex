@@ -4803,6 +4803,7 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
 
     let direct_steer_req = mcp
         .send_turn_steer_request(TurnSteerParams {
+            context_only: None,
             thread_id: child_thread_id.clone(),
             client_user_message_id: None,
             input: vec![V2UserInput::Text {

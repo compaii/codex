@@ -1272,6 +1272,41 @@ impl TurnRequestProcessor {
             return Err(error);
         }
 
+        if params.context_only == Some(true) {
+            if !params.input.is_empty()
+                || params.client_user_message_id.is_some()
+                || params.responsesapi_client_metadata.is_some()
+                || params.responsesapi_client_metadata_patch.is_some()
+            {
+                return Err(invalid_request(
+                    "contextOnly cannot include user input or user metadata",
+                ));
+            }
+            let context = params
+                .additional_context
+                .filter(|context| !context.is_empty() && context.len() <= 8)
+                .ok_or_else(|| {
+                    invalid_request("contextOnly requires one to eight context entries")
+                })?;
+            if serde_json::to_vec(&context).map_or(true, |bytes| bytes.len() > 16 * 1024) {
+                return Err(invalid_request(
+                    "contextOnly exceeds the context size limit",
+                ));
+            }
+            let context = map_additional_context(Some(context));
+            context
+                .values()
+                .try_for_each(CoreAdditionalContextEntry::validate)
+                .map_err(invalid_request)?;
+            let turn_id = thread
+                .inject_context_for_running_turn(&params.expected_turn_id, Vec::new(), context)
+                .await
+                .ok_or_else(|| {
+                    invalid_request("the selected turn is no longer active for context")
+                })?;
+            return Ok(TurnSteerResponse { turn_id });
+        }
+
         let mapped_items: Vec<CoreInputItem> = params
             .input
             .into_iter()

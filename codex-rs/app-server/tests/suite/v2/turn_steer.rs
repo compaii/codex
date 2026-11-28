@@ -19,6 +19,9 @@ use codex_app_server_protocol::RequestId;
 use codex_app_server_protocol::ThreadItemPayload;
 use codex_app_server_protocol::ThreadStartParams;
 use codex_app_server_protocol::ThreadStartResponse;
+use codex_app_server_protocol::ThreadTurnsListParams;
+use codex_app_server_protocol::ThreadTurnsListResponse;
+use codex_app_server_protocol::TurnItemsView;
 use codex_app_server_protocol::TurnStartParams;
 use codex_app_server_protocol::TurnStartResponse;
 use codex_app_server_protocol::TurnSteerParams;
@@ -66,6 +69,7 @@ async fn turn_steer_requires_active_turn() -> Result<()> {
 
     let steer_req = mcp
         .send_turn_steer_request(TurnSteerParams {
+            context_only: None,
             thread_id: thread.id.clone(),
             client_user_message_id: Some("client-steer-message-1".to_string()),
             input: vec![V2UserInput::Text {
@@ -102,6 +106,7 @@ async fn turn_steer_requires_active_turn() -> Result<()> {
 
     let malformed_request = mcp
         .send_turn_steer_request(TurnSteerParams {
+            context_only: None,
             thread_id: thread.id,
             client_user_message_id: None,
             input: vec![V2UserInput::Text {
@@ -215,6 +220,7 @@ async fn turn_steer_rejects_oversized_text_input() -> Result<()> {
     let oversized_input = "x".repeat(MAX_USER_INPUT_TEXT_CHARS + 1);
     let steer_req = mcp
         .send_turn_steer_request(TurnSteerParams {
+            context_only: None,
             thread_id: thread.id.clone(),
             client_user_message_id: None,
             input: vec![V2UserInput::Text {
@@ -252,10 +258,11 @@ async fn turn_steer_rejects_oversized_text_input() -> Result<()> {
     Ok(())
 }
 
-#[test_case::test_case(false; "legacy_context")]
-#[test_case::test_case(true; "named_context")]
+#[test_case::test_case(false, false; "legacy_context")]
+#[test_case::test_case(true, false; "named_context")]
+#[test_case::test_case(true, true; "named_context_without_human_speech")]
 #[tokio::test]
-async fn turn_steer_returns_active_turn_id(tool_outputs: bool) -> Result<()> {
+async fn turn_steer_returns_active_turn_id(tool_outputs: bool, context_only: bool) -> Result<()> {
     // TODO(anp): Remove after the active-turn fixture can run in the selected remote environment.
     skip_if_remote!(
         Ok(()),
@@ -337,12 +344,18 @@ async fn turn_steer_returns_active_turn_id(tool_outputs: bool) -> Result<()> {
         .request(|request_id| ClientRequest::TurnSteer {
             request_id,
             params: TurnSteerParams {
+                context_only: context_only.then_some(true),
                 thread_id: thread.id.clone(),
-                client_user_message_id: Some("client-steer-message-1".to_string()),
-                input: vec![V2UserInput::Text {
-                    text: "steer".to_string(),
-                    text_elements: Vec::new(),
-                }],
+                client_user_message_id: (!context_only)
+                    .then(|| "client-steer-message-1".to_string()),
+                input: if context_only {
+                    Vec::new()
+                } else {
+                    vec![V2UserInput::Text {
+                        text: "steer".to_string(),
+                        text_elements: Vec::new(),
+                    }]
+                },
                 responsesapi_client_metadata: None,
                 responsesapi_client_metadata_patch: None,
                 additional_context: Some(HashMap::from([(
@@ -359,33 +372,35 @@ async fn turn_steer_returns_active_turn_id(tool_outputs: bool) -> Result<()> {
         .await?;
     assert_eq!(steer.turn_id, turn.id);
 
-    timeout(DEFAULT_READ_TIMEOUT, async {
-        loop {
-            let notification = mcp
-                .read_stream_until_notification_message("item/started")
-                .await?;
-            let params = notification.params.expect("item/started params");
-            let item_started: ItemStartedNotification =
-                serde_json::from_value(params).expect("deserialize item/started notification");
-            let ThreadItemPayload::UserMessage {
-                client_id, content, ..
-            } = item_started.item.payload
-            else {
-                continue;
-            };
-            if client_id == Some("client-steer-message-1".to_string()) {
-                assert_eq!(
-                    content,
-                    vec![V2UserInput::Text {
-                        text: "steer".to_string(),
-                        text_elements: Vec::new(),
-                    }]
-                );
-                return Ok::<(), anyhow::Error>(());
+    if !context_only {
+        timeout(DEFAULT_READ_TIMEOUT, async {
+            loop {
+                let notification = mcp
+                    .read_stream_until_notification_message("item/started")
+                    .await?;
+                let params = notification.params.expect("item/started params");
+                let item_started: ItemStartedNotification =
+                    serde_json::from_value(params).expect("deserialize item/started notification");
+                let ThreadItemPayload::UserMessage {
+                    client_id, content, ..
+                } = item_started.item.payload
+                else {
+                    continue;
+                };
+                if client_id == Some("client-steer-message-1".to_string()) {
+                    assert_eq!(
+                        content,
+                        vec![V2UserInput::Text {
+                            text: "steer".to_string(),
+                            text_elements: Vec::new(),
+                        }]
+                    );
+                    return Ok::<(), anyhow::Error>(());
+                }
             }
-        }
-    })
-    .await??;
+        })
+        .await??;
+    }
 
     let event =
         wait_for_analytics_event(&server, DEFAULT_READ_TIMEOUT, "codex_turn_steer_event").await?;
@@ -433,16 +448,66 @@ async fn turn_steer_returns_active_turn_id(tool_outputs: bool) -> Result<()> {
         })
     }
     .context("steered context")?;
-    let user_index = input
-        .iter()
-        .position(|item| {
-            item["role"] == "user"
-                && item["content"]
-                    .as_array()
-                    .is_some_and(|content| content.iter().any(|part| part["text"] == "steer"))
-        })
-        .context("steered user input")?;
-    assert!(context_index < user_index);
+    let user_index = input.iter().position(|item| {
+        item["role"] == "user"
+            && item["content"]
+                .as_array()
+                .is_some_and(|content| content.iter().any(|part| part["text"] == "steer"))
+    });
+    if context_only {
+        assert!(user_index.is_none());
+        let history: ThreadTurnsListResponse = mcp
+            .request(|request_id| ClientRequest::ThreadTurnsList {
+                request_id,
+                params: ThreadTurnsListParams {
+                    thread_id: thread.id.clone(),
+                    cursor: None,
+                    limit: Some(2),
+                    sort_direction: None,
+                    items_view: Some(TurnItemsView::Full),
+                },
+            })
+            .await?;
+        assert_eq!(history.data.len(), 1);
+        assert_eq!(history.data[0].id, turn.id);
+        let human_items = history.data[0]
+            .items
+            .iter()
+            .filter(|item| matches!(&item.payload, ThreadItemPayload::UserMessage { .. }))
+            .count();
+        assert_eq!(human_items, 1);
+        let late = mcp
+            .send_turn_steer_request(TurnSteerParams {
+                context_only: Some(true),
+                thread_id: thread.id,
+                expected_turn_id: turn.id,
+                client_user_message_id: None,
+                input: Vec::new(),
+                responsesapi_client_metadata: None,
+                responsesapi_client_metadata_patch: None,
+                additional_context: Some(HashMap::from([(
+                    "late_note".to_owned(),
+                    AdditionalContextEntry {
+                        value: "late content".to_owned(),
+                        kind: AdditionalContextKind::Untrusted,
+                        name: None,
+                    },
+                )])),
+            })
+            .await?;
+        let refusal = timeout(
+            DEFAULT_READ_TIMEOUT,
+            mcp.read_stream_until_error_message(RequestId::Integer(late)),
+        )
+        .await??;
+        assert_eq!(refusal.error.code, -32600);
+        assert_eq!(
+            refusal.error.message,
+            "the selected turn is no longer active for context"
+        );
+    } else {
+        assert!(context_index < user_index.context("steered user input")?);
+    }
 
     Ok(())
 }
@@ -522,6 +587,7 @@ async fn turn_steer_rejects_context_only_input_without_merging_context() -> Resu
     )]));
     let steer_req = mcp
         .send_turn_steer_request(TurnSteerParams {
+            context_only: None,
             thread_id: thread.id.clone(),
             client_user_message_id: None,
             input: Vec::new(),

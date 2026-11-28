@@ -441,6 +441,10 @@ pub struct TurnSteerParams {
     #[experimental("turn/steer.additionalContext")]
     #[ts(optional = nullable)]
     pub additional_context: Option<HashMap<String, AdditionalContextEntry>>,
+    /// Admit additional context to the exact running turn without a user message.
+    #[experimental("turn/steer.contextOnly")]
+    #[ts(optional = nullable)]
+    pub context_only: Option<bool>,
     /// Required active turn id precondition. The request fails when it does not
     /// match the currently active turn.
     pub expected_turn_id: String,
