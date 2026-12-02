@@ -173,6 +173,37 @@ impl PreparedTurnInputSettings {
         {
             return Err(CodexErr::InvalidRequest("host permission ceiling requires managed restrictive permissions, a finite allowance and explicit tools".into()));
         }
+        if start_options.suppress_hooks {
+            if start_options.permission_ceiling.is_none()
+                || start_options.tool_ceiling.is_none()
+                || start_options.inference_allowance.is_none()
+            {
+                return Err(CodexErr::InvalidRequest(
+                    "hook suppression requires a finite host permission and tool ceiling".into(),
+                ));
+            }
+            let environments = session.services.turn_environments.snapshot_now();
+            if environments.starting().any(|environment| {
+                !matches!(
+                    &environment.selection.config,
+                    codex_protocol::protocol::EnvironmentConfigState::Ready(config)
+                        if config.environment_hooks.is_empty()
+                )
+            }) {
+                return Err(CodexErr::InvalidRequest(
+                    "hook suppression requires resolved environment hook policy".into(),
+                ));
+            }
+            if session.hooks().has_enabled_managed_hooks()
+                || environments
+                    .turn_environments()
+                    .any(|environment| !environment.config().environment_hooks.is_empty())
+            {
+                return Err(CodexErr::InvalidRequest(
+                    "hook suppression is unavailable with managed hooks".into(),
+                ));
+            }
+        }
         if let Some(tools) = &start_options.tool_ceiling
             && (start_options.inference_allowance.is_none()
                 || tools.len() > 256
@@ -237,6 +268,7 @@ impl PreparedTurnInputSettings {
             command_environment_policy,
             permission_ceiling,
             tool_ceiling,
+            suppress_hooks,
             inference_allowance: inference_spec,
             provider_attempt_gate,
             turn_trigger,
@@ -262,6 +294,7 @@ impl PreparedTurnInputSettings {
             command_environment_policy,
             permission_ceiling,
             tool_ceiling,
+            suppress_hooks,
             final_output_json_schema,
             cyber_access_program,
         };
@@ -391,7 +424,8 @@ pub(super) async fn handle(
         || request.request.start.code_mode_limits.is_some()
         || request.request.start.tool_ceiling.is_some()
         || request.request.start.permission_ceiling.is_some()
-        || request.request.start.command_environment_policy.is_some())
+        || request.request.start.command_environment_policy.is_some()
+        || request.request.start.suppress_hooks)
         && !matches!(mode, TurnInputMode::StartIfIdle)
     {
         return Err(CodexErr::InvalidRequest(

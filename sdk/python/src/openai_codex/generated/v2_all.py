@@ -11404,6 +11404,13 @@ class BoundedTurnHostRestrictions(BaseModel):
     ]
     permissions: str
     process_limits: Annotated[TurnProcessLimits | None, Field(alias="processLimits")] = None
+    suppress_hooks: Annotated[
+        bool | None,
+        Field(
+            alias="suppressHooks",
+            description="Suppress hook execution for this physical turn. Required managed hooks make this selection unavailable.",
+        ),
+    ] = None
     tools: list[ToolName]
 
 

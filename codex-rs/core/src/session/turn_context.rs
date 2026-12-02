@@ -382,6 +382,7 @@ pub(crate) struct NewTurnContextOptions {
     pub(crate) command_environment_policy: Option<ShellEnvironmentPolicy>,
     pub(crate) permission_ceiling: Option<PermissionProfile>,
     pub(crate) tool_ceiling: Option<Vec<codex_protocol::ToolName>>,
+    pub(crate) suppress_hooks: bool,
     pub(crate) final_output_json_schema: Option<Value>,
     pub(crate) cyber_access_program: Option<CyberAccessProgram>,
 }
@@ -389,6 +390,7 @@ pub(crate) struct NewTurnContextOptions {
 /// Private attachment: extensions cannot replace this host-captured ceiling.
 #[derive(Clone, Debug)]
 struct TurnToolCeiling(codex_extension_api::ToolPolicy);
+struct TurnHooksSuppressed;
 
 #[derive(Clone, Debug)]
 struct TurnPermissionCeiling(Arc<PermissionProfile>);
@@ -501,6 +503,10 @@ impl TurnContext {
             Some(ceiling) => environments
                 .restrict_permissions(&ceiling, self.command_environment_policy().as_deref()),
         }
+    }
+
+    pub(crate) fn hooks_suppressed(&self) -> bool {
+        self.extension_data.get::<TurnHooksSuppressed>().is_some()
     }
 
     pub(crate) fn has_tool_ceiling(&self) -> bool {
@@ -1539,6 +1545,9 @@ impl Session {
             turn_context
                 .extension_data
                 .insert(TurnPermissionCeiling(Arc::new(ceiling)));
+        }
+        if options.suppress_hooks {
+            turn_context.extension_data.insert(TurnHooksSuppressed);
         }
         if let Some(allowed_tools) = options.tool_ceiling {
             turn_context

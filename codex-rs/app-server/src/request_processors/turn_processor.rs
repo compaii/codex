@@ -731,6 +731,15 @@ impl TurnRequestProcessor {
             }
         };
         let cwd = resolve_request_cwd(params.cwd)?;
+        if host_restrictions
+            .as_ref()
+            .is_some_and(|restrictions| restrictions.suppress_hooks)
+            && environment_requests.is_some()
+        {
+            return Err(invalid_request(
+                "hook suppression requires the thread's existing environments",
+            ));
+        }
         let environment_override = self
             .build_environment_override(
                 thread.as_ref(),
@@ -825,6 +834,9 @@ impl TurnRequestProcessor {
                     }
                 }),
                 permission_ceiling,
+                suppress_hooks: host_restrictions
+                    .as_ref()
+                    .is_some_and(|value| value.suppress_hooks),
                 tool_ceiling: host_restrictions.map(|value| value.tools),
                 inference_allowance,
                 provider_attempt_gate: reservation

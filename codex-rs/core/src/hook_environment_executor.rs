@@ -50,7 +50,11 @@ pub(crate) fn with_tool_environment_hooks(
     environments: &TurnEnvironmentSnapshot,
     target_environments: &[&str],
 ) -> Hooks {
-    session.hooks().with_environment_hooks(
+    let hooks = session.hooks();
+    if turn.hooks_suppressed() {
+        return hooks.without_execution();
+    }
+    hooks.with_environment_hooks(
         environment_hook_sources(environments, target_environments),
         Arc::new(EnvironmentCommandExecutor {
             environments: environments.clone(),

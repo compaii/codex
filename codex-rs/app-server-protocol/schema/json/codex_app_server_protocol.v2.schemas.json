@@ -1625,6 +1625,10 @@
             }
           ]
         },
+        "suppressHooks": {
+          "description": "Suppress hook execution for this physical turn. Required managed hooks make this selection unavailable.",
+          "type": "boolean"
+        },
         "tools": {
           "items": {
             "$ref": "#/definitions/ToolName"
