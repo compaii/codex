@@ -348,6 +348,10 @@ pub struct BoundedTurnHostRestrictions {
     #[ts(optional)]
     pub process_limits: Option<codex_protocol::turn_input::TurnProcessLimits>,
     pub permissions: String,
+    /// Suppress hook execution for this physical turn. Required managed hooks
+    /// make this selection unavailable.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppress_hooks: bool,
     pub tools: Vec<codex_protocol::ToolName>,
     /// Explicit environment only: the server disables inheritance and profiles.
     pub environment: HashMap<String, String>,

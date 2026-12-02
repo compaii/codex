@@ -66,6 +66,7 @@ pub struct Hooks {
     // and remove the environment plumbing from `Hooks` and `from_config`.
     environment: Arc<Vec<(OsString, OsString)>>,
     after_agent: Arc<[Hook]>,
+    execution_suppressed: bool,
     engine: ClaudeHooksEngine,
     plugin_hook_sources: Arc<[PluginHookSource]>,
     plugin_hook_load_warnings: Arc<[String]>,
@@ -129,6 +130,24 @@ impl Hooks {
         hooks
     }
 
+    /// A turn-local view with no handlers. In-flight hooks still belong to
+    /// their original turns and are not cancelled or transferred by this view.
+    pub fn without_execution(&self) -> Self {
+        let mut hooks = self.clone();
+        hooks.execution_suppressed = true;
+        hooks.after_agent = Arc::default();
+        hooks.engine.enabled = false;
+        hooks.engine.handlers = Arc::default();
+        hooks
+    }
+
+    pub fn has_enabled_managed_hooks(&self) -> bool {
+        self.engine
+            .hook_entries
+            .iter()
+            .any(|entry| entry.is_managed && entry.enabled)
+    }
+
     /// List this session's declarations, including hooks that are disabled or not yet trusted.
     pub fn list_with_environment_hooks(
         &self,
@@ -159,7 +178,9 @@ impl Hooks {
 
     pub fn with_executor_hooks(&self, executor_hooks: Vec<ExecutorPluginHookSource>) -> Self {
         let mut hooks = self.clone();
-        hooks.engine.set_executor_hooks(executor_hooks);
+        if !hooks.execution_suppressed {
+            hooks.engine.set_executor_hooks(executor_hooks);
+        }
         hooks
     }
 
@@ -198,6 +219,7 @@ impl Hooks {
         Self {
             environment,
             after_agent,
+            execution_suppressed: false,
             engine,
             plugin_hook_sources: config.plugin_hook_sources.into(),
             plugin_hook_load_warnings: config.plugin_hook_load_warnings.into(),

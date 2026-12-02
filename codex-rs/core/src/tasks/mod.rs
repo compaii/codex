@@ -562,6 +562,7 @@ impl Session {
             command_environment_policy: start_options.command_environment_policy,
             permission_ceiling: start_options.permission_ceiling,
             tool_ceiling: start_options.tool_ceiling,
+            suppress_hooks: start_options.suppress_hooks,
             final_output_json_schema: start_options.final_output_json_schema,
             cyber_access_program: start_options.cyber_access_program,
         };

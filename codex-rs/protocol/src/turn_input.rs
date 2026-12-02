@@ -277,6 +277,9 @@ pub struct TurnStartOptions {
     /// Resolved host-only permission ceiling for one bounded turn. Requires an
     /// explicit tool ceiling; this never changes persistent thread permissions.
     pub permission_ceiling: Option<crate::models::PermissionProfile>,
+    /// Suppress hook execution for this physical turn; requires bounded
+    /// idle-only admission and complete host permission and tool ceilings.
+    pub suppress_hooks: bool,
     /// Host-only, turn-local tool ceiling. None preserves the session policy;
     /// an empty vector permits no tools. Requires an already reserved allowance.
     /// This is not an execution sandbox or credential-isolation claim.

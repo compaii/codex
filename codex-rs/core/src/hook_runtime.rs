@@ -133,6 +133,10 @@ pub(crate) async fn run_pending_session_start_hooks(
     sess: &Arc<Session>,
     turn_context: &Arc<TurnContext>,
 ) -> bool {
+    // Leave a pending SessionStart for the next ordinary turn.
+    if turn_context.hooks_suppressed() {
+        return false;
+    }
     while let Some(session_start_source) = sess.take_pending_session_start_source().await {
         // Spawned subagents can start fresh or fork their parent's history, so both
         // sources dispatch SubagentStart. Internal/system subagents skip start hooks.
@@ -501,7 +505,9 @@ pub(crate) async fn run_turn_interrupt_hooks(
     turn_context: &Arc<TurnContext>,
     turn_state: &Mutex<TurnState>,
 ) {
-    if matches!(&turn_context.session_source, SessionSource::SubAgent(_)) {
+    if turn_context.hooks_suppressed()
+        || matches!(&turn_context.session_source, SessionSource::SubAgent(_))
+    {
         return;
     }
 
@@ -649,6 +655,9 @@ pub(crate) async fn run_legacy_after_agent_hook(
     input_messages: Vec<String>,
     last_assistant_message: Option<String>,
 ) -> bool {
+    if turn_context.hooks_suppressed() {
+        return false;
+    }
     let mut abort_message = None;
     let hooks = sess.hooks();
     for hook_outcome in hooks
@@ -1112,6 +1121,9 @@ pub(crate) fn hooks_for_model_request(
     session: &Arc<Session>,
     step: &StepContext,
 ) -> Arc<codex_hooks::Hooks> {
+    if step.turn.hooks_suppressed() {
+        return Arc::new(session.hooks().without_execution());
+    }
     match step.turn.session_source {
         SessionSource::Internal(InternalSessionSource::MemoryConsolidation)
         | SessionSource::SubAgent(SubAgentSource::MemoryConsolidation) => Arc::new(

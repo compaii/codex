@@ -9,7 +9,12 @@ import type { TurnProcessLimits } from "../TurnProcessLimits";
  * A complete narrowing selection for one bounded idle start. Existing named
  * permissions are resolved by the server; raw permission profiles are not input.
  */
-export type BoundedTurnHostRestrictions = { processLimits?: TurnProcessLimits, permissions: string, tools: Array<ToolName>,
+export type BoundedTurnHostRestrictions = { processLimits?: TurnProcessLimits, permissions: string,
+/**
+ * Suppress hook execution for this physical turn. Required managed hooks
+ * make this selection unavailable.
+ */
+suppressHooks?: boolean, tools: Array<ToolName>,
 /**
  * Explicit environment only: the server disables inheritance and profiles.
  */

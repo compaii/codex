@@ -523,6 +523,11 @@ required fields are `permissions` (an existing named permissions profile),
 only), and `codeModeLimits` (`maxHeapSizeBytes`, `maxYieldTimeMs`). Unknown or
 partial selections are refused. Older closed bounded readers reject the field;
 a caller must never retry without it. Omission preserves legacy behavior.
+The optional `suppressHooks: true` makes the hook registry inert for this
+physical turn, including trusted and legacy lifecycle commands. If the
+thread or its environments require managed hooks, Core refuses the turn.
+This selection uses the thread's existing environments. The original hook registry and pending SessionStart remain available to
+the next ordinary turn.
 
 The server resolves the named profile using the current thread, requested cwd
 and existing managed requirements. A disallowed selection is rejected rather
