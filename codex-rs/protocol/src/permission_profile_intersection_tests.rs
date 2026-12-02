@@ -96,6 +96,32 @@ fn intersection(
 }
 
 #[test]
+fn read_only_workspace_ceiling_can_be_applied_again() {
+    let temp = TempDir::new().expect("workspace");
+    let root = canonical(&temp);
+    let working = PermissionProfile::workspace_write_with(
+        std::slice::from_ref(&root),
+        Enabled,
+        /*exclude_tmpdir_env_var*/ false,
+        /*exclude_slash_tmp*/ false,
+    )
+    .materialize_project_roots_with_workspace_roots(std::slice::from_ref(&root));
+    let ceiling = intersect_effective_permission_profiles(
+        &working,
+        &PermissionProfile::read_only(),
+        root.as_path(),
+    )
+    .expect("initial read-only ceiling");
+    let applied = intersect_effective_permission_profiles(&working, &ceiling, root.as_path())
+        .expect("existing read-only ceiling");
+    assert_eq!(applied, ceiling);
+    let policy = applied.file_system_sandbox_policy();
+    assert!(policy.can_read_local_path_with_cwd(root.as_path(), root.as_path()));
+    assert!(!policy.can_write_local_path_with_cwd(root.as_path(), root.as_path()));
+    assert_eq!(applied.network_sandbox_policy(), Restricted);
+}
+
+#[test]
 fn effective_workspace_intersection_preserves_network_metadata_and_temp() {
     let temp = TempDir::new().expect("workspace");
     let root = canonical(&temp);

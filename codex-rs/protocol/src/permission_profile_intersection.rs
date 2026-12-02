@@ -218,6 +218,7 @@ pub fn intersect_effective_permission_profiles(
     let intersection_denies = ReadDenyMatcher::try_new_for_local_paths(&intersection, cwd)
         .map_err(PermissionIntersectionError::UnsupportedPath)?;
 
+    let mut redundant_metadata = Vec::new();
     for path in paths {
         let [left, right] =
             sources.map(|(policy, denies)| effective_access(policy, denies, path.as_path(), cwd));
@@ -261,6 +262,9 @@ pub fn intersect_effective_permission_profiles(
                 FileSystemSandboxEntry::new(path, access)
             };
         if !intersection.entries.contains(&entry) {
+            if entry.skips_missing_path() && access == current {
+                redundant_metadata.push(entry.clone());
+            }
             intersection.entries.push(entry);
         }
     }
@@ -296,6 +300,18 @@ pub fn intersect_effective_permission_profiles(
                 }
             }
         }
+    }
+    // Optional metadata entries protect existing paths within writable roots.
+    // Redundant metadata in a read-only result has no writable root to
+    // protect, and makes the resulting ceiling invalid when applied again.
+    if intersection
+        .entries
+        .iter()
+        .all(|entry| !entry.access.can_write())
+    {
+        intersection
+            .entries
+            .retain(|entry| !redundant_metadata.contains(entry));
     }
     Ok(PermissionProfile::from_runtime_permissions(
         &intersection,
